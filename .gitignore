@@ -1,0 +1,147 @@
+
+# ==========================================
+# Python - Bytecode and Cache
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# ==========================================
+# Virtual Environments
+# ==========================================
+venv/
+.venv/
+env/
+ENV/
+.python-version
+
+# ==========================================
+# Environment Variables and Secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials.json
+service-account*.json
+
+# ==========================================
+# Python Packaging
+# ==========================================
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
+pip-wheel-metadata/
+MANIFEST
+
+# ==========================================
+# Testing and Coverage
+# ==========================================
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+test-results/
+junit.xml
+
+# ==========================================
+# Type Checking and Linting
+# ==========================================
+.mypy_cache/
+.pyre/
+.pytype/
+.ruff_cache/
+.dmypy.json
+.pyright/
+
+# ==========================================
+# Jupyter Notebook
+# ==========================================
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/
+
+# ==========================================
+# IDEs and Editors
+# ==========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ==========================================
+# Operating Systems
+# ==========================================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==========================================
+# Logs and Temporary Files
+# ==========================================
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+
+# ==========================================
+# Database Files
+# ==========================================
+*.sqlite
+*.sqlite3
+*.db
+
+# ==========================================
+# Machine Learning / AI
+# ==========================================
+checkpoints/
+runs/
+wandb/
+mlruns/
+lightning_logs/
+tensorboard/
+*.pt
+*.pth
+*.ckpt
+*.h5
+*.onnx
+*.safetensors
+*.gguf
+
+# ==========================================
+# Model and Dataset Storage
+# ==========================================
+models/
+datasets/
+data/raw/
+data/processed/
+
+# ==========================================
+# API and Application Runtime
+# ==========================================
+instance/
+static/uploads/
+media/
+celerybeat-schedule
+
+# ==========================================
+# Docker / Local Development
+# ==========================================
+docker-compose.override.yml
+
+# ==========================================
+# OS and Backup Files
+# ==========================================
+*.bak
+*.old
+*.orig
+*.rej
