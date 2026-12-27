@@ -1,11 +1,13 @@
 "use client";
 
 import { RefObject, useEffect } from "react";
+import Icon from "./Icon";
 
 export const MODELS = [
-  "gemini-3.5-flash",
   "gemini-3.5-flash-lite",
+  "gemini-3.5-flash",
   "gemini-3.1-flash-lite",
+  "gpt-6-luna",
 ];
 
 type Props = {
@@ -19,6 +21,7 @@ type Props = {
   isDictating: boolean;
   onToggleDictation: () => void;
   onSend: () => void;
+  onStop: () => void;
   onUpload: (file: File) => void;
 };
 
@@ -36,23 +39,10 @@ export default function ChatInput(props: Props) {
   return (
     <div className="input-area">
       <div className="input-wrapper">
-        <label className="attach-btn" title="Upload document">
-          📎
-          <input
-            type="file"
-            className="visually-hidden"
-            accept=".pdf,.docx,.txt,.md,.py,.csv"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) props.onUpload(file);
-              event.target.value = "";
-            }}
-          />
-        </label>
-
         <textarea
           ref={textareaRef}
           placeholder="Ask anything..."
+          aria-label="Message"
           rows={1}
           value={value}
           onChange={(event) => props.onChange(event.target.value)}
@@ -64,30 +54,63 @@ export default function ChatInput(props: Props) {
           }}
         />
 
-        <select
-          className="model-select"
-          title="Select model"
-          value={props.model}
-          onChange={(event) => props.onModelChange(event.target.value)}
-        >
-          {MODELS.map((model) => (
-            <option key={model} value={model}>
-              {model}
-            </option>
-          ))}
-        </select>
+        <div className="toolbar">
+          <label className="icon-btn" title="Upload document">
+            <Icon name="clip" />
+            <input
+              type="file"
+              className="visually-hidden"
+              aria-label="Upload document"
+              accept=".pdf,.docx,.txt,.md,.py,.csv"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) props.onUpload(file);
+                event.target.value = "";
+              }}
+            />
+          </label>
 
-        <button
-          className={`mic-btn${props.isDictating ? " recording" : ""}`}
-          onClick={props.onToggleDictation}
-          title="Dictate"
-        >
-          {props.isDictating ? "⏹️" : "🎙️"}
-        </button>
+          <select
+            className="model-select"
+            title="Select model"
+            aria-label="Model"
+            value={props.model}
+            onChange={(event) => props.onModelChange(event.target.value)}
+          >
+            {MODELS.map((model) => (
+              <option key={model} value={model}>
+                {model}
+              </option>
+            ))}
+          </select>
 
-        <button className="send-btn" onClick={props.onSend} disabled={props.sending} title="Send">
-          ➜
-        </button>
+          <span className="spacer" />
+
+          <button
+            className={`icon-btn${props.isDictating ? " recording" : ""}`}
+            onClick={props.onToggleDictation}
+            title={props.isDictating ? "Stop dictation" : "Dictate"}
+            aria-label={props.isDictating ? "Stop dictation" : "Dictate"}
+          >
+            <Icon name={props.isDictating ? "stop" : "mic"} />
+          </button>
+
+          {props.sending ? (
+            <button className="send-btn" onClick={props.onStop} title="Stop reply" aria-label="Stop reply">
+              <Icon name="stop" />
+            </button>
+          ) : (
+            <button
+              className="send-btn"
+              onClick={props.onSend}
+              disabled={!value.trim()}
+              title="Send"
+              aria-label="Send"
+            >
+              <Icon name="send" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="notice">{props.notice}</div>

@@ -3,6 +3,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080";
 export type Conversation = {
   thread_id: string;
   title: string;
+  updated_at?: string;
 };
 
 export type HistoryMessage = {
@@ -67,11 +68,13 @@ function parseSSEPart(part: string): StreamData | null {
 export async function streamChat(
   body: { message: string; thread_id: string; model: string },
   onData: (data: StreamData) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   const response = await fetch(`${API_URL}/chat/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
 
   if (!response.ok) {

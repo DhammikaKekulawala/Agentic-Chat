@@ -93,9 +93,20 @@ export function useDictation(options: Options) {
     };
 
     recognition.onerror = (event) => {
-      console.error("Speech recognition error:", event.error);
+      // Just silence: stay in dictation mode and let onend start a new session.
+      if (event.error === "no-speech") {
+        optionsRef.current.onInterim("no speech heard yet. Check your microphone if you are talking.");
+        return;
+      }
+
+      // console.warn, because console.error opens the Next.js error overlay.
+      console.warn("Speech recognition error:", event.error);
       if (event.error === "not-allowed") {
         alert("Microphone permission denied. Please allow microphone access.");
+      } else if (event.error === "audio-capture") {
+        alert("No microphone was found. Please connect one and try again.");
+      } else if (event.error === "network") {
+        alert("Speech recognition could not reach its service. Check your internet connection.");
       }
       stop();
     };

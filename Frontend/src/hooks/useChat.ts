@@ -30,6 +30,8 @@ export function useChat() {
   const [activeThreadId, setActiveThreadId] = useState("");
   const [status, setStatus] = useState("Ready");
   const [sending, setSending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const abortRef = useRef<AbortController | null>(null);
 
   const threadRef = useRef("");
   // Bumped whenever the visible chat is replaced, so late responses can tell.
@@ -56,6 +58,8 @@ export function useChat() {
       selectThread(threadId);
       const view = ++viewRef.current;
       loadingRef.current = true;
+      setLoading(true);
+      setItems([]);
 
       try {
         const history = await fetchHistory(threadId);
@@ -67,7 +71,10 @@ export function useChat() {
         console.error("Failed to load conversation:", error);
         if (view === viewRef.current) setItems([]);
       } finally {
-        if (view === viewRef.current) loadingRef.current = false;
+        if (view === viewRef.current) {
+          loadingRef.current = false;
+          setLoading(false);
+        }
       }
 
       await loadConversations();
@@ -79,6 +86,7 @@ export function useChat() {
     selectThread(newId());
     viewRef.current++;
     loadingRef.current = false;
+    setLoading(false);
     setItems([]);
     await loadConversations();
   }, [selectThread, loadConversations]);
@@ -126,6 +134,9 @@ export function useChat() {
         );
 
       let firstTokenReceived = false;
+      let failed = false;
+      const abort = new AbortController();
+      abortRef.current = abort;
 
       const handleData = (data: StreamData) => {
         if (data.token) {
@@ -136,18 +147,30 @@ export function useChat() {
           }
           appendToReply(data.token);
         }
-        if (data.error) appendToReply("\n\nError: " + data.error);
+        if (data.error) {
+          failed = true;
+          appendToReply((firstTokenReceived ? "\n\n" : "") + "Error: " + data.error);
+        }
       };
 
       try {
-        await streamChat({ message: text, thread_id: threadId, model }, handleData);
-      } catch (error) {
-        console.error("Streaming error:", error);
-        const reason = error instanceof Error ? error.message : String(error);
-        appendToReply(
-          (firstTokenReceived ? "\n\n" : "") + "Something went wrong: " + reason,
+        await streamChat(
+          { message: text, thread_id: threadId, model },
+          handleData,
+          abort.signal,
         );
+        if (!firstTokenReceived && !failed) appendToReply("No response was generated.");
+      } catch (error) {
+        const gap = firstTokenReceived ? "\n\n" : "";
+        if (abort.signal.aborted) {
+          appendToReply(gap + "*Stopped.*");
+        } else {
+          console.error("Streaming error:", error);
+          const reason = error instanceof Error ? error.message : String(error);
+          appendToReply(gap + "Something went wrong: " + reason);
+        }
       } finally {
+        abortRef.current = null;
         completeTool();
         sendingRef.current = false;
         setSending(false);
@@ -163,6 +186,8 @@ export function useChat() {
     },
     [loadConversation, loadConversations],
   );
+
+  const stopReply = useCallback(() => abortRef.current?.abort(), []);
 
   const uploadFile = useCallback(
     async (file: File) => {
@@ -207,6 +232,8 @@ export function useChat() {
     status,
     setStatus,
     sending,
+    loading,
+    stopReply,
     canSend,
     sendMessage,
     uploadFile,
