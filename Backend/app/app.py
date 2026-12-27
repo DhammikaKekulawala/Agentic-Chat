@@ -52,7 +52,6 @@ from fastapi.middleware.cors import CORSMiddleware
 # ==========================================
 
 from langchain_core.messages import (
-    HumanMessage,
     AIMessage,
     AIMessageChunk,
     ToolMessage,
@@ -71,11 +70,20 @@ from .database import (
     get_chat_history,
     create_or_update_conversation,
     list_conversations,
+    message_meta,
+)
+
+from .chats import (
+    ToolCollector,
+    delete_image,
+    human_message,
+    rewind,
+    router as chats_router,
+    save_image,
 )
 
 from .rag import add_document_to_rag
 
-from .tools import set_current_thread_id
 
 
 # ==========================================
@@ -87,6 +95,9 @@ DATA_DIR = BASE_DIR / "data"
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+MAX_UPLOAD_MB = 10
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
 
 # ==========================================
@@ -114,6 +125,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.include_router(chats_router)
 
 
 # ==========================================
@@ -164,6 +178,7 @@ async def conversations():
             {
                 "thread_id": item.thread_id,
                 "title": item.title,
+                "pinned": item.pinned,
                 "created_at": item.created_at.isoformat(),
                 "updated_at": item.updated_at.isoformat(),
             }
@@ -184,8 +199,10 @@ async def history(thread_id: str):
     return {
         "messages": [
             {
+                "id": msg.id,
                 "role": msg.role,
                 "content": msg.content,
+                **message_meta(msg),
             }
             for msg in messages
         ]
@@ -241,7 +258,17 @@ async def upload_document(
 
         file_path = UPLOAD_DIR / stored_filename
 
-        content = await file.read()
+        # Read one byte past the limit, enough to know the file is too big.
+        content = await file.read(MAX_UPLOAD_BYTES + 1)
+
+        if len(content) > MAX_UPLOAD_BYTES:
+            return JSONResponse(
+                {
+                    "success": False,
+                    "message": f"File is too large. The limit is {MAX_UPLOAD_MB} MB.",
+                },
+                status_code=413,
+            )
 
         if not content:
             return JSONResponse(
@@ -423,22 +450,49 @@ async def chat_stream(request: Request):
             status_code=400,
         )
 
+    # Optional: an attached image (data URL), and the message being edited or regenerated.
+    image_data = data.get("image")
+    replace_id = data.get("replace_message_id")
+
+    if replace_id is not None and type(replace_id) is not int:
+        return JSONResponse({"error": "Invalid message ID."}, status_code=400)
+
+    image_name = None
+
+    if image_data:
+        try:
+            image_name = save_image(image_data)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
     try:
 
         agent = get_agent(selected_model)
+
+        if replace_id is not None:
+            try:
+                old_image = rewind(agent, thread_id, replace_id)
+            except ValueError as exc:
+                delete_image(image_name)
+                return JSONResponse({"error": str(exc)}, status_code=409)
+
+            # Keep the original picture unless a new one was attached.
+            if image_name:
+                delete_image(old_image)
+            else:
+                image_name = old_image
 
         create_or_update_conversation(
             thread_id,
             user_message,
         )
 
-        save_chat_message(
+        user_message_id = save_chat_message(
             thread_id,
             "user",
             user_message,
+            {"image": image_name} if image_name else None,
         )
-
-        set_current_thread_id(thread_id)
 
     except Exception:
 
@@ -460,12 +514,15 @@ async def chat_stream(request: Request):
     def event_generator():
 
         final_answer = ""
+        collector = ToolCollector()
+
+        yield sse_data({"user_message_id": user_message_id, "image": image_name})
 
         try:
 
             inputs = {
                 "messages": [
-                    HumanMessage(content=user_message)
+                    human_message(user_message, user_message_id, image_name)
                 ]
             }
 
@@ -474,6 +531,9 @@ async def chat_stream(request: Request):
                 config=config,
                 stream_mode="messages",
             ):
+
+                for event in collector.feed(chunk):
+                    yield sse_data(event)
 
                 if not should_stream_chunk(
                     chunk,
@@ -491,16 +551,20 @@ async def chat_stream(request: Request):
                         "token": token,
                     })
 
+            assistant_message_id = None
+
             if final_answer.strip():
 
-                save_chat_message(
+                assistant_message_id = save_chat_message(
                     thread_id,
                     "assistant",
                     final_answer,
+                    collector.meta(),
                 )
 
             yield sse_data({
                 "done": True,
+                "assistant_message_id": assistant_message_id,
             })
 
         except Exception as exc:

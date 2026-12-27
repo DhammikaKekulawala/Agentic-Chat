@@ -18,7 +18,8 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from .tools import tools
 from langchain_openai import ChatOpenAI
 
-Path("data").mkdir(exist_ok=True)
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DATA_DIR.mkdir(exist_ok=True)
 
 # Update  default  and  allowed  model  to  use  Gemini  3.5  Flash  Lite  model
 DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
@@ -125,7 +126,7 @@ def build_agent(model_name: str):
     workflow.add_edge("tools", "chatbot")
 
     conn = sqlite3.connect(
-        "data/langgraph_checkpoints.sqlite",
+        DATA_DIR / "langgraph_checkpoints.sqlite",
         check_same_thread=False
     )
 

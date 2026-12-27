@@ -1,7 +1,8 @@
-import math
 from dotenv import load_dotenv
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langchain_tavily import TavilySearch
+from .calculator import safe_calculate
 from .database import save_memory, search_memory
 from .rag import retrieve_from_rag
 
@@ -10,12 +11,9 @@ from .rag import retrieve_from_rag
 load_dotenv()
 
 
-CURRENT_THREAD_ID = "default"
-
-
-def set_current_thread_id(thread_id: str):
-    global CURRENT_THREAD_ID
-    CURRENT_THREAD_ID = thread_id
+def thread_id_from(config: RunnableConfig) -> str:
+    """The chat this tool call belongs to. LangGraph passes config per request."""
+    return config["configurable"]["thread_id"]
 
 
 web_search = TavilySearch(
@@ -34,25 +32,14 @@ def calculator(expression: str) -> str:
     """
 
     try:
-        allowed = {
-            "math": math,
-            "abs": abs,
-            "round": round,
-            "min": min,
-            "max": max,
-            "sum": sum
-        }
-
-        result = eval(expression, {"__builtins__": {}}, allowed)
-        return str(result)
+        return str(safe_calculate(expression))
 
     except Exception as e:
         return f"Calculation error: {str(e)}"
-    
 
 
 @tool
-def search_uploaded_documents(query: str) -> str:
+def search_uploaded_documents(query: str, config: RunnableConfig) -> str:
     """
     Search uploaded documents for relevant information.
     Use this when the user asks about uploaded PDFs, DOCX, TXT, notes, files, or documents.
@@ -60,21 +47,21 @@ def search_uploaded_documents(query: str) -> str:
 
     return retrieve_from_rag(
         query=query,
-        thread_id=CURRENT_THREAD_ID
+        thread_id=thread_id_from(config)
     )
 
 
 
 
 @tool
-def remember_this(memory: str) -> str:
+def remember_this(memory: str, config: RunnableConfig) -> str:
     """
     Save an important user preference or fact into long-term memory.
     Use this when the user asks you to remember something.
     """
 
     return save_memory(
-        thread_id=CURRENT_THREAD_ID,
+        thread_id=thread_id_from(config),
         memory=memory
     )
 
@@ -83,13 +70,10 @@ def remember_this(memory: str) -> str:
 @tool
 def recall_memory(query: str) -> str:
     """
-    Recall saved long-term memories about the user or this conversation.
+    Recall saved long-term memories about the user, from this or any earlier chat.
     """
 
-    return search_memory(
-        thread_id=CURRENT_THREAD_ID,
-        query=query
-    )
+    return search_memory(query=query)
 
 
 
