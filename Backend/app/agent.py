@@ -16,16 +16,18 @@ from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.checkpoint.sqlite import SqliteSaver
 from .tools import tools
+from langchain_openai import ChatOpenAI
 
 Path("data").mkdir(exist_ok=True)
 
-# Update  default  and  allowed  model  to  use  Gemini  3.5  Flash  model
-DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+# Update  default  and  allowed  model  to  use  Gemini  3.5  Flash  Lite  model
+DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 ALLOWED_MODELS = {
     "gemini-3.5-flash": "Gemini 3.5 Flash",
     "gemini-3.5-flash-lite": "Gemini 3.5 Flash Lite",
     "gemini-3.1-flash-lite": "Gemini 3.1 Flash Lite",
+    "gpt-6-luna": "GPT 6 Luna",
 }
 
 SYSTEM_PROMPT = """
@@ -66,6 +68,20 @@ def normalize_model_name(model_name: str | None) -> str:
 
     return model_name
 
+def create_llm(model: str):
+    """Return the chat model and its provider name."""
+    if model.startswith("gpt-"):
+        # No temperature: GPT-5 models can reject it.
+        return ChatOpenAI(model=model, streaming=True, use_responses_api=True), "openai"
+
+    return ChatGoogleGenerativeAI(model=model, temperature=0.3, streaming=True), "google_genai"
+
+def for_provider(message, provider: str):
+    """Reduce replies from the other provider to plain text and tool calls."""
+    if isinstance(message, AIMessage) and message.response_metadata.get("model_provider") != provider:
+        return AIMessage(content=message.text, tool_calls=message.tool_calls, id=message.id)
+    return message
+
 
 
 
@@ -77,16 +93,19 @@ def build_agent(model_name: str):
     selected_model = normalize_model_name(model_name)
 
     # Initialize ChatGoogleGenerativeAI
-    llm = ChatGoogleGenerativeAI(
-        model=selected_model,
-        temperature=0.3,
-        streaming=True
-    )
+    # llm = ChatGoogleGenerativeAI(
+    #     model=selected_model,
+    #     temperature=0.3,
+    #     streaming=True
+    # )
+    llm, provider = create_llm(selected_model)
 
     llm_with_tools = llm.bind_tools(tools)
 
     def chatbot_node(state: MessagesState):
-        messages = [SystemMessage(content=SYSTEM_PROMPT)] + state["messages"]
+        # messages = [SystemMessage(content=SYSTEM_PROMPT)] + state["messages"]
+        history = [for_provider(m, provider) for m in state["messages"]]
+        messages = [SystemMessage(content=SYSTEM_PROMPT)] + history
 
         response = llm_with_tools.invoke(messages)
 

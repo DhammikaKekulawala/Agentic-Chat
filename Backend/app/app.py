@@ -4,6 +4,7 @@
 # ==========================================
 
 import json
+import logging
 import os
 import uuid
 
@@ -502,10 +503,25 @@ async def chat_stream(request: Request):
                 "done": True,
             })
 
-        except Exception:
+        except Exception as exc:
+
+            logging.getLogger("uvicorn.error").exception("Chat generation failed")
+
+            message = "An error occurred while generating the response."
+
+            # if "RESOURCE_EXHAUSTED" in str(exc):
+            #     message = (
+            #         "The Gemini quota for this model is used up. "
+            #         "Choose another model or try again later."
+            #     )
+            if "RESOURCE_EXHAUSTED" in str(exc) or "insufficient_quota" in str(exc):
+                message = (
+                    "The quota for this model is used up. "
+                    "Choose another model or check your billing."
+                )
 
             yield sse_data({
-                "error": "An error occurred while generating the response.",
+                "error": message,
             })
 
             yield sse_data({
