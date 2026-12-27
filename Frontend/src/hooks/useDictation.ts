@@ -27,6 +27,7 @@ type SpeechWindow = Window & {
 };
 
 type Options = {
+  lang: string;
   onFinal: (text: string) => void;
   onInterim: (text: string) => void;
   onStart: () => void;
@@ -69,7 +70,7 @@ export function useDictation(options: Options) {
     }
 
     const recognition = new SpeechRecognition();
-    recognition.lang = "en-US";
+    recognition.lang = optionsRef.current.lang;
     recognition.continuous = true;
     recognition.interimResults = true;
 

@@ -9,13 +9,19 @@ type Props = {
   activeThreadId: string;
   onNewChat: () => void;
   onSelect: (threadId: string) => void;
+  onUpdate: (threadId: string, change: { title?: string; pinned?: boolean }) => void;
+  onDelete: (threadId: string) => void;
   onClose: () => void;
 };
 
-function dateGroup(updatedAt?: string): string {
-  if (!updatedAt) return "Older";
+type Mode = { threadId: string; type: "menu" | "rename" | "delete" } | null;
+
+function groupOf(conv: Conversation): string {
+  if (conv.pinned) return "Pinned";
+  if (!conv.updated_at) return "Older";
   // The backend sends UTC times without a zone suffix.
-  const date = new Date(/(Z|[+-]\d\d:\d\d)$/.test(updatedAt) ? updatedAt : `${updatedAt}Z`);
+  const value = conv.updated_at;
+  const date = new Date(/(Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`);
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000);
 
@@ -27,15 +33,110 @@ function dateGroup(updatedAt?: string): string {
 
 export default function Sidebar(props: Props) {
   const [query, setQuery] = useState("");
+  const [mode, setMode] = useState<Mode>(null);
+  const [draft, setDraft] = useState("");
   const needle = query.trim().toLowerCase();
 
-  // Conversations arrive newest first, so the groups come out in order.
+  // Conversations arrive pinned first, then newest, so the groups come out in order.
   const groups = new Map<string, Conversation[]>();
   for (const conv of props.conversations) {
     if (needle && !(conv.title || "New Chat").toLowerCase().includes(needle)) continue;
-    const group = dateGroup(conv.updated_at);
+    const group = groupOf(conv);
     groups.set(group, [...(groups.get(group) ?? []), conv]);
   }
+
+  const saveTitle = (threadId: string) => {
+    if (draft.trim()) props.onUpdate(threadId, { title: draft.trim() });
+    setMode(null);
+  };
+
+  const row = (conv: Conversation) => {
+    const id = conv.thread_id;
+    const title = conv.title || "New Chat";
+    const current = mode?.threadId === id ? mode.type : null;
+
+    if (current === "rename") {
+      return (
+        <input
+          key={id}
+          className="rename-input"
+          aria-label="Chat name"
+          autoFocus
+          maxLength={80}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => setMode(null)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setMode(null);
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) saveTitle(id);
+          }}
+        />
+      );
+    }
+
+    return (
+      <div key={id}>
+        <div className={`history-row${id === props.activeThreadId ? " active" : ""}`}>
+          <button className="history-item" onClick={() => props.onSelect(id)} title={title}>
+            {title}
+          </button>
+          <button
+            className="more-btn"
+            aria-label={`Options for ${title}`}
+            aria-expanded={current !== null}
+            onClick={() => setMode(current ? null : { threadId: id, type: "menu" })}
+          >
+            <Icon name="more" size={16} />
+          </button>
+        </div>
+
+        {current === "menu" && (
+          <div className="row-menu">
+            <button
+              onClick={() => {
+                props.onUpdate(id, { pinned: !conv.pinned });
+                setMode(null);
+              }}
+            >
+              <Icon name="pin" size={14} />
+              {conv.pinned ? "Unpin" : "Pin"}
+            </button>
+            <button
+              onClick={() => {
+                setDraft(title);
+                setMode({ threadId: id, type: "rename" });
+              }}
+            >
+              <Icon name="pencil" size={14} />
+              Rename
+            </button>
+            <button className="danger" onClick={() => setMode({ threadId: id, type: "delete" })}>
+              <Icon name="trash" size={14} />
+              Delete
+            </button>
+          </div>
+        )}
+
+        {current === "delete" && (
+          <div className="row-confirm">
+            <span>Delete this chat and its files? This cannot be undone.</span>
+            <button className="small-btn" onClick={() => setMode(null)}>
+              Cancel
+            </button>
+            <button
+              className="small-btn danger"
+              onClick={() => {
+                setMode(null);
+                props.onDelete(id);
+              }}
+            >
+              Delete
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <aside className="sidebar">
@@ -74,16 +175,7 @@ export default function Sidebar(props: Props) {
           {[...groups].map(([group, conversations]) => (
             <div key={group}>
               <div className="group-title">{group}</div>
-              {conversations.map((conv) => (
-                <button
-                  key={conv.thread_id}
-                  className={`history-item${conv.thread_id === props.activeThreadId ? " active" : ""}`}
-                  onClick={() => props.onSelect(conv.thread_id)}
-                  title={conv.title}
-                >
-                  {conv.title || "New Chat"}
-                </button>
-              ))}
+              {conversations.map(row)}
             </div>
           ))}
         </nav>

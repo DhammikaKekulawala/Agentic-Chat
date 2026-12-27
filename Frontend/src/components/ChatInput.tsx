@@ -10,19 +10,29 @@ export const MODELS = [
   "gpt-6-luna",
 ];
 
+export const LANGUAGES = [
+  { code: "en-US", label: "EN" },
+  { code: "si-LK", label: "සිං" },
+  { code: "ta-LK", label: "தமிழ்" },
+];
+
 type Props = {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   value: string;
   onChange: (value: string) => void;
   model: string;
   onModelChange: (model: string) => void;
+  language: string;
+  onLanguageChange: (language: string) => void;
+  image: string | null;
+  onRemoveImage: () => void;
   notice: string;
   sending: boolean;
   isDictating: boolean;
   onToggleDictation: () => void;
   onSend: () => void;
   onStop: () => void;
-  onUpload: (file: File) => void;
+  onFile: (file: File) => void;
 };
 
 export default function ChatInput(props: Props) {
@@ -39,13 +49,29 @@ export default function ChatInput(props: Props) {
   return (
     <div className="input-area">
       <div className="input-wrapper">
+        {props.image && (
+          <div className="attachment">
+            <img src={props.image} alt="Ready to send" />
+            <button className="chip-x" onClick={props.onRemoveImage} aria-label="Remove image">
+              <Icon name="x" size={14} />
+            </button>
+          </div>
+        )}
+
         <textarea
           ref={textareaRef}
-          placeholder="Ask anything..."
+          placeholder={props.image ? "Ask about this image..." : "Ask anything..."}
           aria-label="Message"
           rows={1}
           value={value}
           onChange={(event) => props.onChange(event.target.value)}
+          onPaste={(event) => {
+            const file = [...event.clipboardData.files].find((f) => f.type.startsWith("image/"));
+            if (file) {
+              event.preventDefault();
+              props.onFile(file);
+            }
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -55,16 +81,16 @@ export default function ChatInput(props: Props) {
         />
 
         <div className="toolbar">
-          <label className="icon-btn" title="Upload document">
+          <label className="icon-btn" title="Attach a document or image">
             <Icon name="clip" />
             <input
               type="file"
               className="visually-hidden"
-              aria-label="Upload document"
-              accept=".pdf,.docx,.txt,.md,.py,.csv"
+              aria-label="Attach a document or image"
+              accept=".pdf,.docx,.txt,.md,.py,.csv,image/png,image/jpeg,image/gif,image/webp"
               onChange={(event) => {
                 const file = event.target.files?.[0];
-                if (file) props.onUpload(file);
+                if (file) props.onFile(file);
                 event.target.value = "";
               }}
             />
@@ -86,6 +112,20 @@ export default function ChatInput(props: Props) {
 
           <span className="spacer" />
 
+          <select
+            className="model-select language"
+            title="Dictation language"
+            aria-label="Dictation language"
+            value={props.language}
+            onChange={(event) => props.onLanguageChange(event.target.value)}
+          >
+            {LANGUAGES.map(({ code, label }) => (
+              <option key={code} value={code}>
+                {label}
+              </option>
+            ))}
+          </select>
+
           <button
             className={`icon-btn${props.isDictating ? " recording" : ""}`}
             onClick={props.onToggleDictation}
@@ -103,7 +143,7 @@ export default function ChatInput(props: Props) {
             <button
               className="send-btn"
               onClick={props.onSend}
-              disabled={!value.trim()}
+              disabled={!value.trim() && !props.image}
               title="Send"
               aria-label="Send"
             >

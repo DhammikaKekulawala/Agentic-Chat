@@ -10,9 +10,16 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const THEME_SCRIPT =
+  'try{document.documentElement.dataset.theme=localStorage.getItem("theme")==="light"?"light":"dark"}catch(e){}';
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // The script sets the saved theme before the first paint, so React must not object.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       {/* Extensions such as Grammarly add attributes to <body> before React loads. */}
       <body suppressHydrationWarning>{children}</body>
     </html>

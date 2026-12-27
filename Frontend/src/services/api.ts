@@ -3,18 +3,31 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8080";
 export type Conversation = {
   thread_id: string;
   title: string;
+  pinned?: boolean;
   updated_at?: string;
 };
 
+export type Tool = { id: string; name: string; done: boolean; failed?: boolean };
+export type Source = { title: string; url?: string };
+export type Document = { id: string; name: string; chunks: number };
+
 export type HistoryMessage = {
+  id: number;
   role: string;
   content: string;
+  image?: string;
+  tools?: Tool[];
+  sources?: Source[];
 };
 
 export type StreamData = {
   token?: string;
   error?: string;
   done?: boolean;
+  user_message_id?: number;
+  image?: string | null;
+  tool?: Tool;
+  sources?: Source[];
 };
 
 export async function fetchConversations(): Promise<Conversation[]> {
@@ -45,6 +58,35 @@ export async function uploadDocument(
   return response.json();
 }
 
+export const imageUrl = (name: string) => `${API_URL}/images/${encodeURIComponent(name)}`;
+
+async function request(path: string, init?: RequestInit) {
+  const response = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init });
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(data?.detail || "Request failed.");
+  }
+  return response.json();
+}
+
+const chatPath = (threadId: string) => `/conversations/${encodeURIComponent(threadId)}`;
+
+export const updateConversation = (threadId: string, change: { title?: string; pinned?: boolean }) =>
+  request(chatPath(threadId), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  });
+
+export const deleteConversation = (threadId: string) =>
+  request(chatPath(threadId), { method: "DELETE" });
+
+export const fetchDocuments = async (threadId: string): Promise<Document[]> =>
+  (await request(`${chatPath(threadId)}/documents`)).documents;
+
+export const removeDocument = (threadId: string, id: string) =>
+  request(`${chatPath(threadId)}/documents/${encodeURIComponent(id)}`, { method: "DELETE" });
+
 function parseSSEPart(part: string): StreamData | null {
   const lines = part.split(/\r?\n/).filter((line) => line.startsWith("data:"));
   if (lines.length === 0) return null;
@@ -66,7 +108,13 @@ function parseSSEPart(part: string): StreamData | null {
 
 /** POSTs a chat message and calls onData for every server-sent event. */
 export async function streamChat(
-  body: { message: string; thread_id: string; model: string },
+  body: {
+    message: string;
+    thread_id: string;
+    model: string;
+    image?: string;
+    replace_message_id?: number;
+  },
   onData: (data: StreamData) => void,
   signal?: AbortSignal,
 ): Promise<void> {
